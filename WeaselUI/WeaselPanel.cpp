@@ -335,7 +335,7 @@ void WeaselPanel::_UpdateHideCandidates() {
                     (margin_negative && !show_tips && !show_schema_menu);
 }
 
-void WeaselPanel::Refresh() {
+void WeaselPanel::Refresh(bool reveal) {
   if (!m_hWnd || IsLoaderLockHeld())
     return;
   if (!m_pD2D)
@@ -363,7 +363,7 @@ void WeaselPanel::Refresh() {
     if (!m_preview_positioned && !m_preview_detached)
       RepositionPreview();
   } else {
-    _Reposition();
+    _Reposition(false, reveal);
   }
   RedrawWindow();
 }
@@ -872,7 +872,7 @@ void WeaselPanel::_HighlightRect(const RECT& rect,
   }
 }
 
-void WeaselPanel::_Reposition(bool adj) {
+void WeaselPanel::_Reposition(bool adj, bool reveal) {
   if (!m_layout || !m_hWnd || !m_pD2D || IsLoaderLockHeld())
     return;
   RECT rcWorkArea;
@@ -938,11 +938,14 @@ void WeaselPanel::_Reposition(bool adj) {
   if (y < rcWorkArea.top)
     y = rcWorkArea.top;
   m_inputPos.bottom = y;
-  if (rcWindow.left == x && rcWindow.top == y &&
+  // Move and reveal the TSF popup in one non-activating transaction.
+  const bool show = reveal && !::IsWindowVisible(m_hWnd);
+  if (!show && rcWindow.left == x && rcWindow.top == y &&
       (GetWindowLongPtr(m_hWnd, GWL_EXSTYLE) & WS_EX_TOPMOST))
     return;
-  SetWindowPos(m_hWnd, HWND_TOPMOST, x, y, 0, 0,
-               SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOREDRAW);
+  const UINT flags = SWP_NOSIZE | SWP_NOACTIVATE |
+                     (show ? SWP_SHOWWINDOW | SWP_NOOWNERZORDER : SWP_NOREDRAW);
+  SetWindowPos(m_hWnd, HWND_TOPMOST, x, y, 0, 0, flags);
 }
 
 static HBITMAP CopyDCToBitmap(HDC hDC, LPRECT lpRect) {

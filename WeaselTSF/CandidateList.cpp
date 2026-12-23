@@ -214,7 +214,7 @@ void CCandidateList::UpdateUI(const Context& ctx, const Status& status) {
   }
 
   const bool changed = _ui->ctx() != ctx || !(_ui->status() == status);
-  _ui->Update(ctx, status);
+  _ui->Update(ctx, status, _uiStarted && _pbShow && status.composing);
   Show(status.composing && _pbShow);
 
   // A host with a busy message queue may defer WM_PAINT until after key-up.

@@ -21,7 +21,7 @@ class WeaselPanel {
       DestroyIcon(m_iconFull);
   }
   void MoveTo(RECT rc);
-  void Refresh();
+  void Refresh(bool reveal = false);
   void RepositionPreview();
 
   BOOL IsWindow() const;
@@ -45,7 +45,7 @@ class WeaselPanel {
   bool _DrawPreedit(const Text& text, bool isPreedit);
   bool _DrawCandidates();
   bool _ResizeWindow();
-  void _Reposition(bool adj = false);
+  void _Reposition(bool adj = false, bool reveal = false);
   void _TextOut(CRect& rc,
                 const wstring& text,
                 size_t cch,

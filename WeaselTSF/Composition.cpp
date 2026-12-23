@@ -236,13 +236,18 @@ void WeaselTSF::_SetCompositionPosition(const RECT& rc) {
   }
   // Only coalesce the server notification. The local UI still needs to
   // publish every pending response, even at an unchanged caret position.
-  if (!_hasServerCaret || !EqualRect(&_lastServerCaret, &rc)) {
-    m_client.UpdateInputPosition(rc);
-    _lastServerCaret = rc;
-    _hasServerCaret = true;
-  }
+  const auto revision = ++_caretRevision;
   _cand->UpdateInputPosition(rc);
   _FlushPendingUI();
+  // A server round trip positions notifications, not the local TSF panel.
+  // Do it after presenting candidates. A nested edit may have moved the
+  // caret again while the host processed UpdateUIElement.
+  if (revision == _caretRevision && _IsComposing() &&
+      (!_hasServerCaret || !EqualRect(&_lastServerCaret, &rc))) {
+    _lastServerCaret = rc;
+    _hasServerCaret = true;
+    m_client.UpdateInputPosition(rc);
+  }
 }
 
 void WeaselTSF::_FlushPendingUI() {

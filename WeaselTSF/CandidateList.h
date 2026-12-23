@@ -88,6 +88,7 @@ class CCandidateList : public ITfIntegratableCandidateListUIElement,
   bool _uiStarted = false;
   weasel::UIStyle _style;
   bool _ui_warmed_up = false;
+  HWND _owner = nullptr;
 
   com_ptr<ITfContext> _pContextDocument;
 };

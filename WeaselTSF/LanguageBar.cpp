@@ -250,15 +250,14 @@ STDMETHODIMP CLangBarItemButton::UnadviseSink(DWORD dwCookie) {
 }
 
 void CLangBarItemButton::UpdateWeaselStatus(weasel::Status stat) {
-  if (stat.ascii_mode != ascii_mode) {
-    ascii_mode = stat.ascii_mode;
-  }
-  if (_current_schema_zhung_icon != _style.current_zhung_icon) {
-    _current_schema_zhung_icon = _style.current_zhung_icon;
-  }
-  if (_current_schema_ascii_icon != _style.current_ascii_icon) {
-    _current_schema_ascii_icon = _style.current_ascii_icon;
-  }
+  if (ascii_mode == stat.ascii_mode &&
+      _current_schema_zhung_icon == _style.current_zhung_icon &&
+      _current_schema_ascii_icon == _style.current_ascii_icon)
+    return;
+
+  ascii_mode = stat.ascii_mode;
+  _current_schema_zhung_icon = _style.current_zhung_icon;
+  _current_schema_ascii_icon = _style.current_ascii_icon;
   if (_pLangBarItemSink) {
     _pLangBarItemSink->OnUpdate(TF_LBI_STATUS | TF_LBI_ICON);
   }
@@ -402,17 +401,20 @@ void WeaselTSF::_UninitLanguageBar() {
 void WeaselTSF::_UpdateLanguageBar(weasel::Status stat) {
   if (!_pLangBarButton)
     return;
-  DWORD flags;
-  _GetCompartmentDWORD(flags, GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION);
-  if (stat.ascii_mode)
-    flags &= (~TF_CONVERSIONMODE_NATIVE);
-  else
-    flags |= TF_CONVERSIONMODE_NATIVE;
-  if (stat.full_shape)
-    flags |= TF_CONVERSIONMODE_FULLSHAPE;
-  else
-    flags &= (~TF_CONVERSIONMODE_FULLSHAPE);
-  _SetCompartmentDWORD(flags, GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION);
+  const GUID& conversion = GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION;
+  DWORD current = 0;
+  const HRESULT hr = _GetCompartmentDWORD(current, conversion);
+  if (SUCCEEDED(hr)) {
+    // Preserve unrelated conversion flags. SetValue can notify our own sink.
+    DWORD flags =
+        current & ~(TF_CONVERSIONMODE_NATIVE | TF_CONVERSIONMODE_FULLSHAPE);
+    if (!stat.ascii_mode)
+      flags |= TF_CONVERSIONMODE_NATIVE;
+    if (stat.full_shape)
+      flags |= TF_CONVERSIONMODE_FULLSHAPE;
+    if (hr == S_FALSE || flags != current)
+      _SetCompartmentDWORD(flags, conversion);
+  }
 
   _pLangBarButton->UpdateWeaselStatus(stat);
 }

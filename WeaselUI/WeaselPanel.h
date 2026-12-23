@@ -27,6 +27,7 @@ class WeaselPanel {
   BOOL IsWindow() const;
   void ShowWindow(int nCmdShow);
   void DestroyWindow();
+  void ResetComposition();
   // release all resources associated with this panel (window + shared devices)
   void ReleaseAllResources();
   BOOL Create(HWND parent, bool preview_mode = false);

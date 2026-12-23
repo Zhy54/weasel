@@ -74,10 +74,14 @@ STDMETHODIMP CCandidateList::GetGUID(GUID* pguid) {
 }
 
 STDMETHODIMP CCandidateList::Show(BOOL showCandidateWindow) {
-  if (showCandidateWindow)
-    _ui->Show();
-  else
-    _ui->Hide();
+  const bool visible = showCandidateWindow && _uiStarted && _pbShow &&
+                       _ui->status().composing;
+  if (visible != !!_ui->IsShown()) {
+    if (visible)
+      _ui->Show();
+    else
+      _ui->Hide();
+  }
   return S_OK;
 }
 
@@ -199,6 +203,10 @@ STDMETHODIMP CCandidateList::FinalizeExactCompositionString() {
 }
 
 void CCandidateList::UpdateUI(const Context& ctx, const Status& status) {
+  // An idle response (including key-up after commit) must not resize the
+  // parked swap chain to an empty status panel or retain old candidates.
+  if (!_uiStarted && !status.composing)
+    return;
   if (_ui->style().inline_preedit) {
     _ui->style().client_caps |= weasel::INLINE_PREEDIT_CAPABLE;
   } else {
@@ -253,9 +261,9 @@ HWND CCandidateList::_GetActiveWnd() {
   // Reset current context
   _pContextDocument = nullptr;
 
-  if (pThreadMgr != nullptr && SUCCEEDED(pThreadMgr->GetFocus(&pDocumentMgr)) &&
-      SUCCEEDED(pDocumentMgr->GetTop(&pContext)) &&
-      SUCCEEDED(pContext->GetActiveView(&pContextView))) {
+  if (pThreadMgr && SUCCEEDED(pThreadMgr->GetFocus(&pDocumentMgr)) &&
+      pDocumentMgr && SUCCEEDED(pDocumentMgr->GetTop(&pContext)) && pContext &&
+      SUCCEEDED(pContext->GetActiveView(&pContextView)) && pContextView) {
     // Set current context
     _pContextDocument = pContext;
     pContextView->GetWnd(&w);
@@ -336,7 +344,8 @@ void CCandidateList::EndUI() {
       emgr->EndUIElement(uiid);
   }
   _uiStarted = false;
-  _DisposeUIWindow();
+  _pContextDocument = nullptr;
+  _ui->EndComposition();
 }
 
 com_ptr<ITfContext> CCandidateList::GetContextDocument() {
@@ -349,6 +358,8 @@ void CCandidateList::_DisposeUIWindow() {
   }
 
   _ui->Destroy();
+  _ui_warmed_up = false;
+  _owner = nullptr;
 }
 
 void CCandidateList::_DisposeUIWindowAll() {
@@ -363,6 +374,10 @@ void CCandidateList::_DisposeUIWindowAll() {
 
 void CCandidateList::_MakeUIWindow() {
   HWND p = _GetActiveWnd();
+  // A popup owned by another document must never be reused across hosts.
+  if (_ui->hwnd() && (!p || p != _owner))
+    _DisposeUIWindow();
+  _owner = p;
   _ui->Create(p);
 }
 

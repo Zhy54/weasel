@@ -33,6 +33,7 @@ class UI {
   // 界面显隐
   void Show();
   void Hide();
+  void EndComposition();
   void ShowWithTimeout(size_t millisec);
   BOOL IsCountingDown() const;
   BOOL IsShown() const;

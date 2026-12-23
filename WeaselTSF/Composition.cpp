@@ -64,6 +64,7 @@ void WeaselTSF::_StartComposition(com_ptr<ITfContext> pContext,
   com_ptr<CStartCompositionEditSession> pStartCompositionEditSession;
   pStartCompositionEditSession.Attach(
       new CStartCompositionEditSession(this, pContext, fCUASWorkaroundEnabled));
+  _hasServerCaret = false;
   _cand->StartUI();
   if (pStartCompositionEditSession != nullptr) {
     HRESULT hr;
@@ -157,27 +158,23 @@ class CGetTextExtentEditSession : public CEditSession {
 };
 
 STDMETHODIMP CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
-  com_ptr<ITfInsertAtSelection> pInsertAtSelection;
-  com_ptr<ITfRange> pRangeComposition;
-  ITfRange* pRange;
+  com_ptr<ITfRange> pRange;
   RECT rc;
   BOOL fClipped;
-  TF_SELECTION selection;
-  ULONG nSelection;
 
-  if (FAILED(_pContext->QueryInterface(IID_ITfInsertAtSelection,
-                                       (LPVOID*)&pInsertAtSelection)))
-    return E_FAIL;
-  if (FAILED(_pContext->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &selection,
-                                     &nSelection)))
-    return E_FAIL;
-
-  if (_pComposition != nullptr && _pComposition->GetRange(&pRange) == S_OK) {
+  if (_pComposition && _pComposition->GetRange(&pRange) == S_OK && pRange) {
     pRange->Collapse(ec, TF_ANCHOR_START);
   } else {
-    // composition end
-    // note: selection.range is always an empty range
-    pRange = selection.range;
+    // A selection range is only needed when there is no composition range.
+    TF_SELECTION selection = {};
+    ULONG fetched = 0;
+    HRESULT hr = _pContext->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &selection,
+                                        &fetched);
+    if (FAILED(hr))
+      return hr;
+    if (fetched != 1 || !selection.range)
+      return E_FAIL;
+    pRange.Attach(selection.range);
   }
 
   if ((_pContextView->GetTextExt(ec, pRange, &rc, &fClipped)) == S_OK &&
@@ -237,10 +234,13 @@ void WeaselTSF::_SetCompositionPosition(const RECT& rc) {
       return;
     }
   }
-  RECT _rc;
-  _rc.left = _rc.right = rc.left;
-  _rc.top = _rc.bottom = rc.bottom;
-  m_client.UpdateInputPosition(rc);
+  // Only coalesce the server notification. The local UI still needs to
+  // publish every pending response, even at an unchanged caret position.
+  if (!_hasServerCaret || !EqualRect(&_lastServerCaret, &rc)) {
+    m_client.UpdateInputPosition(rc);
+    _lastServerCaret = rc;
+    _hasServerCaret = true;
+  }
   _cand->UpdateInputPosition(rc);
   _FlushPendingUI();
 }
@@ -424,6 +424,9 @@ STDMETHODIMP WeaselTSF::OnCompositionTerminated(TfEditCookie ecWrite,
 }
 
 void WeaselTSF::_AbortComposition(bool clear) {
+  _hasServerCaret = false;
+  _hasPendingUI = false;
+  _pendingUIContext.reset();
   m_client.ClearComposition();
   if (_IsComposing()) {
     _EndComposition(_pEditSessionContext, clear);

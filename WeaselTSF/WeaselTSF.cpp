@@ -225,6 +225,7 @@ STDMETHODIMP WeaselTSF::OnActivated(REFCLSID clsid,
 }
 
 void WeaselTSF::_Reconnect() {
+  _hasServerCaret = false;
   m_client.Disconnect();
   m_client.Connect(NULL);
   m_client.StartSession();

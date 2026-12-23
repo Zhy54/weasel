@@ -195,8 +195,14 @@ void WeaselPanel::ReleaseAllResources() {
 }
 
 void WeaselPanel::MoveTo(RECT rc) {
-  if (!m_hWnd || !m_layout || !m_pD2D || IsLoaderLockHeld())
+  if (!m_hWnd || !m_pD2D || IsLoaderLockHeld())
     return;
+  if (!m_layout) {
+    // The first caret extent arrives before the first candidate layout.
+    m_inputPos = rc;
+    m_inputPos.bottom += 6;
+    return;
+  }
   m_redraw_by_monitor_change = false;
   bool should_reset_sticky =
       (m_ctx.empty() || (abs(rc.left - m_inputPos.left) > 50) ||
@@ -536,7 +542,10 @@ void WeaselPanel::DoPaint() {
     return;
   }
   // Make the swap chain available to the composition engine
-  HRESULT hrPresent = m_pD2D->swapChain->Present(1, 0);  // sync
+  // Submit the most recent TSF frame without queuing an extra refresh
+  // interval for each intermediate keystroke. DWM still composites it.
+  const UINT interval = m_in_server || m_preview_mode ? 1 : 0;
+  HRESULT hrPresent = m_pD2D->swapChain->Present(interval, 0);
   if (hrPresent == DXGI_ERROR_DEVICE_REMOVED ||
       hrPresent == DXGI_ERROR_DEVICE_RESET) {
     DEBUG << "Device lost during Present: " << HRESULTToString(hrPresent);
@@ -929,6 +938,9 @@ void WeaselPanel::_Reposition(bool adj) {
   if (y < rcWorkArea.top)
     y = rcWorkArea.top;
   m_inputPos.bottom = y;
+  if (rcWindow.left == x && rcWindow.top == y &&
+      (GetWindowLongPtr(m_hWnd, GWL_EXSTYLE) & WS_EX_TOPMOST))
+    return;
   SetWindowPos(m_hWnd, HWND_TOPMOST, x, y, 0, 0,
                SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOREDRAW);
 }
@@ -970,6 +982,18 @@ void WeaselPanel::_CaptureRect(CRect& rect) {
     }
   }
   ::ReleaseDC(NULL, ScreenDC);
+}
+
+// Keep only the HWND and its graphics resources between words. No layout,
+// selection, mouse timer or placement decision may carry over.
+void WeaselPanel::ResetComposition() {
+  _ClearTimers();
+  m_hoverIndex = -1;
+  m_bar_scale = 1.0f;
+  m_sticky = m_istorepos = false;
+  m_candidateCount = m_lastCandidateCount = 0;
+  m_layout.reset();
+  ++m_layoutGeneration;
 }
 
 void WeaselPanel::OnDestroy() {
@@ -1236,6 +1260,8 @@ LRESULT WeaselPanel::MsgHandler(HWND hwnd,
       OnDestroy();
       return 0;
     case WM_NCDESTROY:
+      if (m_hWnd == hwnd)
+        m_hWnd = nullptr;
       SetWindowLongPtr(hwnd, GWLP_USERDATA, 0);
       return DefWindowProc(hwnd, uMsg, wParam, lParam);
     case WM_MOUSEMOVE:

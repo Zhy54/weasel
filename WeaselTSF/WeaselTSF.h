@@ -241,4 +241,6 @@ class WeaselTSF : public ITfTextInputProcessorEx,
   std::shared_ptr<weasel::Context> _pendingUIContext;
   weasel::Status _pendingUIStatus;
   bool _hasPendingUI = false;
+  RECT _lastServerCaret{};
+  bool _hasServerCaret = false;
 };

@@ -1,0 +1,52 @@
+name: Candidate panel test build
+on:
+  push:
+    branches: [perf/panel-latency]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tsf:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      BOOST_ROOT: ${{ github.workspace }}\deps\boost_1_84_0
+      PLATFORM_TOOLSET: v143
+      VERSION_MAJOR: 0
+      VERSION_MINOR: 18
+      VERSION_PATCH: 1
+      PRODUCT_VERSION: 0.18.1-beta.1
+      FILE_VERSION: 0.18.1.1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        id: boost
+        with:
+          path: ${{ env.BOOST_ROOT }}
+          key: panel-boost-1.84-v143-x64-mt-static-1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          curl.exe -fsSL --retry 3 https://archives.boost.io/release/1.84.0/source/boost_1_84_0.7z -o boost.7z || exit /b 1
+          powershell -NoProfile -Command "if ((Get-FileHash boost.7z).Hash -ne '81a4d10075731966477276c47324ecd9cac02da49899d36c48eba66e40014f25') {exit 1}" || exit /b 1
+          7z x -odeps -bso0 boost.7z || exit /b 1
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x64
+          cd /d "%BOOST_ROOT%"
+          call bootstrap.bat || exit /b 1
+          b2 -j4 --with-serialization --with-thread --with-chrono --with-date_time --with-atomic --with-system --with-filesystem --with-regex define=BOOST_USE_WINAPI_VERSION=0x0603 toolset=msvc-14.3 architecture=x86 address-model=64 variant=release link=static runtime-link=static threading=multi stage
+      - name: Build x64 TSF
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x64
+          cscript //nologo render.js weasel.props BOOST_ROOT PLATFORM_TOOLSET VERSION_MAJOR VERSION_MINOR VERSION_PATCH PRODUCT_VERSION FILE_VERSION || exit /b 1
+          msbuild weasel.sln /m /t:WeaselTSF /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weasel-tsf-x64-${{ env.PRODUCT_VERSION }}
+          path: |
+            output/weaselx64.dll
+            LICENSE.txt
+          if-no-files-found: error

@@ -160,56 +160,41 @@ BOOL WeaselTSF::_IsKeyboardOpen() {
 }
 
 HRESULT WeaselTSF::_SetKeyboardOpen(BOOL fOpen) {
-  HRESULT hr = E_FAIL;
-  com_ptr<ITfCompartmentMgr> pCompMgr;
-
-  if (_pThreadMgr->QueryInterface(&pCompMgr) == S_OK) {
-    ITfCompartment* pCompartment;
-    if (pCompMgr->GetCompartment(GUID_COMPARTMENT_KEYBOARD_OPENCLOSE,
-                                 &pCompartment) == S_OK) {
-      VARIANT var;
-      var.vt = VT_I4;
-      var.lVal = fOpen;
-      hr = pCompartment->SetValue(_tfClientId, &var);
-    }
-  }
-
-  return hr;
+  return _SetCompartmentDWORD(fOpen, GUID_COMPARTMENT_KEYBOARD_OPENCLOSE);
 }
 
 HRESULT WeaselTSF::_GetCompartmentDWORD(DWORD& value, const GUID guid) {
-  HRESULT hr = E_FAIL;
-  com_ptr<ITfCompartmentMgr> pComMgr;
-  if (_pThreadMgr->QueryInterface(&pComMgr) == S_OK) {
-    ITfCompartment* pCompartment;
-    if (pComMgr->GetCompartment(guid, &pCompartment) == S_OK) {
-      VARIANT var;
-      if (pCompartment->GetValue(&var) == S_OK) {
-        if (var.vt == VT_I4)
-          value = var.lVal;
-        else
-          hr = S_FALSE;
-      }
-    }
-    pCompartment->Release();
-  }
-  return hr;
+  com_ptr<ITfCompartmentMgr> mgr;
+  HRESULT hr = _pThreadMgr->QueryInterface(&mgr);
+  if (FAILED(hr))
+    return hr;
+  com_ptr<ITfCompartment> compartment;
+  hr = mgr->GetCompartment(guid, &compartment);
+  if (FAILED(hr))
+    return hr;
+  CComVariant var;
+  hr = compartment->GetValue(&var);
+  if (FAILED(hr))
+    return hr;
+  if (hr == S_FALSE || var.vt == VT_EMPTY)
+    return S_FALSE;
+  if (var.vt != VT_I4)
+    return DISP_E_TYPEMISMATCH;
+  value = static_cast<DWORD>(var.lVal);
+  return S_OK;
 }
 
 HRESULT WeaselTSF::_SetCompartmentDWORD(const DWORD& value, const GUID guid) {
-  HRESULT hr = S_OK;
-  com_ptr<ITfCompartmentMgr> pComMgr;
-  if (_pThreadMgr->QueryInterface(&pComMgr) == S_OK) {
-    ITfCompartment* pCompartment;
-    if (pComMgr->GetCompartment(guid, &pCompartment) == S_OK) {
-      VARIANT var;
-      var.vt = VT_I4;
-      var.lVal = value;
-      hr = pCompartment->SetValue(_tfClientId, &var);
-    }
-    pCompartment->Release();
-  }
-  return hr;
+  com_ptr<ITfCompartmentMgr> mgr;
+  HRESULT hr = _pThreadMgr->QueryInterface(&mgr);
+  if (FAILED(hr))
+    return hr;
+  com_ptr<ITfCompartment> compartment;
+  hr = mgr->GetCompartment(guid, &compartment);
+  if (FAILED(hr))
+    return hr;
+  CComVariant var(static_cast<LONG>(value));
+  return compartment->SetValue(_tfClientId, &var);
 }
 
 BOOL WeaselTSF::_InitCompartment() {

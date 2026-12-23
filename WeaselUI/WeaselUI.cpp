@@ -92,6 +92,15 @@ void UI::Hide() {
     pimpl_->Hide();
   }
 }
+void UI::EndComposition() {
+  if (pimpl_ && pimpl_->panel.IsWindow()) {
+    if (IsShown())
+      Hide();
+    pimpl_->panel.ResetComposition();
+  }
+  ctx_.clear();
+  status_.reset();
+}
 void UI::Destroy(bool full) {
   if (pimpl_) {
     if (pimpl_->panel.IsWindow())

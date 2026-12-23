@@ -201,6 +201,10 @@ STDMETHODIMP CGetTextExtentEditSession::DoEditSession(TfEditCookie ec) {
         rc.bottom += offsety;
       }
     }
+    // A delayed extent query from a previous word cannot position a new one.
+    if (_pTextService->_IsComposing() &&
+        !_pTextService->_IsCurrentComposition(_pComposition))
+      return S_OK;
     _pTextService->_SetCompositionPosition(rc);
   }
   return S_OK;

@@ -132,6 +132,7 @@ class WeaselPanel {
   int m_lastWindowHeight = -1;
   unsigned m_layoutGeneration = 0;
   bool m_refreshPending = false;
+  bool m_revealPending = false;
 
  public:
   void ShowWithTimeout(size_t millisec);

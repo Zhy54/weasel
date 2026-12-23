@@ -203,9 +203,8 @@ STDMETHODIMP CCandidateList::FinalizeExactCompositionString() {
 }
 
 void CCandidateList::UpdateUI(const Context& ctx, const Status& status) {
-  // An idle response (including key-up after commit) must not resize the
-  // parked swap chain to an empty status panel or retain old candidates.
-  if (!_uiStarted && !status.composing)
+  // Late results must not repopulate a parked panel after EndUI.
+  if (!_uiStarted)
     return;
   if (_ui->style().inline_preedit) {
     _ui->style().client_caps |= weasel::INLINE_PREEDIT_CAPABLE;
@@ -214,8 +213,15 @@ void CCandidateList::UpdateUI(const Context& ctx, const Status& status) {
   }
 
   const bool changed = _ui->ctx() != ctx || !(_ui->status() == status);
-  _ui->Update(ctx, status, _uiStarted && _pbShow && status.composing);
-  Show(status.composing && _pbShow);
+  // Host-rendered elements still need the data, but never the parked popup.
+  if (_pbShow) {
+    _ui->Update(ctx, status, status.composing);
+  } else {
+    _ui->ctx() = ctx;
+    _ui->status() = status;
+  }
+  if (!status.composing || !_pbShow)
+    Show(FALSE);
 
   // A host with a busy message queue may defer WM_PAINT until after key-up.
   // Flush only the invalidated panel on its own thread. Keep the TSF element
@@ -351,6 +357,7 @@ void CCandidateList::_DisposeUIWindow() {
     return;
   }
 
+  _ui->EndComposition();
   _ui->Destroy();
   _owner = nullptr;
 }
@@ -363,6 +370,10 @@ void CCandidateList::_DisposeUIWindowAll() {
   // call _ui->Destroy(true) to clean resources
   _ui->Destroy(true);
   _owner = nullptr;
+  _pContextDocument = nullptr;
+  _uiStarted = false;
+  _ui->ctx().clear();
+  _ui->status().reset();
 }
 
 void CCandidateList::_MakeUIWindow() {

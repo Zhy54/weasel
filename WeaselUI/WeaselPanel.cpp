@@ -355,6 +355,7 @@ void WeaselPanel::Refresh(bool reveal) {
     if (m_pD2D->swapChain)  // only reinit window resources if attached
       m_pD2D->InitDirect2D();
   }
+  m_revealPending = m_revealPending || reveal;
   _CreateLayout();
   m_layout->DoLayout();
   if (!_ResizeWindow())
@@ -363,7 +364,9 @@ void WeaselPanel::Refresh(bool reveal) {
     if (!m_preview_positioned && !m_preview_detached)
       RepositionPreview();
   } else {
-    _Reposition(false, reveal);
+    const bool show = m_revealPending && m_status.composing;
+    m_revealPending = false;
+    _Reposition(false, show);
   }
   RedrawWindow();
 }
@@ -945,7 +948,9 @@ void WeaselPanel::_Reposition(bool adj, bool reveal) {
     return;
   const UINT flags = SWP_NOSIZE | SWP_NOACTIVATE |
                      (show ? SWP_SHOWWINDOW | SWP_NOOWNERZORDER : SWP_NOREDRAW);
-  SetWindowPos(m_hWnd, HWND_TOPMOST, x, y, 0, 0, flags);
+  if (!SetWindowPos(m_hWnd, HWND_TOPMOST, x, y, 0, 0, flags) && show &&
+      m_hWnd && m_status.composing)
+    ShowWindow(SW_SHOWNA);
 }
 
 static HBITMAP CopyDCToBitmap(HDC hDC, LPRECT lpRect) {
@@ -994,6 +999,7 @@ void WeaselPanel::ResetComposition() {
   m_hoverIndex = -1;
   m_bar_scale = 1.0f;
   m_sticky = m_istorepos = false;
+  m_revealPending = false;
   m_candidateCount = m_lastCandidateCount = 0;
   m_layout.reset();
   ++m_layoutGeneration;
@@ -1010,6 +1016,7 @@ void WeaselPanel::OnDestroy() {
   ++m_layoutGeneration;
   // The next HWND starts with a small placeholder size.
   m_refreshPending = false;
+  m_revealPending = false;
   m_lastWindowWidth = -1;
   m_lastWindowHeight = -1;
   m_sticky = false;

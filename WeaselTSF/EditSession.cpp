@@ -16,6 +16,10 @@ STDMETHODIMP WeaselTSF::DoEditSession(TfEditCookie ec) {
   _UpdateLanguageBar(_status);
 
   bool compositionEnded = false;
+  if (ok && !_status.composing) {
+    _pendingUIContext.reset();
+    _hasPendingUI = false;
+  }
   if (ok && _status.composing) {
     _pendingUIContext = context;
     _pendingUIStatus = _status;

@@ -213,17 +213,20 @@ void CCandidateList::UpdateUI(const Context& ctx, const Status& status) {
     _ui->style().client_caps &= ~weasel::INLINE_PREEDIT_CAPABLE;
   }
 
-  /// In UWP, candidate window will only be shown
-  /// if it is owned by active view window
-  //_UpdateOwner();
+  const bool changed = _ui->ctx() != ctx || !(_ui->status() == status);
   _ui->Update(ctx, status);
-  if (_uiStarted)
-    _UpdateUIElement();
+  Show(status.composing && _pbShow);
 
-  if (status.composing)
-    Show(_pbShow);
-  else
-    Show(FALSE);
+  // A host with a busy message queue may defer WM_PAINT until after key-up.
+  // Flush only the invalidated panel on its own thread. Keep the TSF element
+  // notification for hosts drawing their own candidates.
+  if (changed && _uiStarted) {
+    HWND panel = _ui->hwnd();
+    if (panel && _pbShow && status.composing && ::IsWindowVisible(panel) &&
+        ::GetWindowThreadProcessId(panel, nullptr) == ::GetCurrentThreadId())
+      ::UpdateWindow(panel);
+    _UpdateUIElement();
+  }
 }
 
 void CCandidateList::UpdateStyle(const UIStyle& sty) {
@@ -321,12 +324,6 @@ void CCandidateList::StartUI() {
   if (_pbShow) {
     _ui->style() = _style;
     _MakeUIWindow();
-    if (!_ui_warmed_up && _ui->hwnd() != nullptr) {
-      // Warm up render resources before first visible paint in TSF path.
-      _ui->Refresh();
-      _ui->Hide();
-      _ui_warmed_up = true;
-    }
   }
 }
 
@@ -337,10 +334,7 @@ void CCandidateList::EndUI() {
   com_ptr<ITfThreadMgr> pThreadMgr = _tsf->_GetThreadMgr();
   if (pThreadMgr) {
     com_ptr<ITfUIElementMgr> emgr;
-    auto hr = pThreadMgr->QueryInterface(&emgr);
-    if (FAILED(hr))
-      return;
-    if (emgr != NULL)
+    if (SUCCEEDED(pThreadMgr->QueryInterface(&emgr)) && emgr)
       emgr->EndUIElement(uiid);
   }
   _uiStarted = false;
@@ -358,7 +352,6 @@ void CCandidateList::_DisposeUIWindow() {
   }
 
   _ui->Destroy();
-  _ui_warmed_up = false;
   _owner = nullptr;
 }
 
@@ -369,7 +362,7 @@ void CCandidateList::_DisposeUIWindowAll() {
 
   // call _ui->Destroy(true) to clean resources
   _ui->Destroy(true);
-  _ui_warmed_up = false;
+  _owner = nullptr;
 }
 
 void CCandidateList::_MakeUIWindow() {
